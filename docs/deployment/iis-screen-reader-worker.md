@@ -40,7 +40,7 @@ ScreenReader:ArtifactDirectory=D:\Kinetic-A11y\screen-reader-artifacts
 
 ## Storage, access, and retention
 
-`ArtifactDirectory` must be outside `wwwroot`. Restrict access to the app-pool identity and authorized operators. Screenshots, traces, video, and transcripts can include sensitive page content. Exports and artifact endpoints are not authenticated; do not expose the app to untrusted users or URL submissions. Apply network egress controls because URL validation is not a complete SSRF defense.
+`ArtifactDirectory` must be outside `wwwroot`. Restrict access to the app-pool identity and authorized operators. The VSR worker stores only the transcript; it does not capture screenshots, traces, or video. Transcripts can include sensitive page content. Exports and artifact endpoints are not authenticated; do not expose the app to untrusted users or URL submissions. Apply network egress controls because URL validation is not a complete SSRF defense.
 
 The checked-in defaults use SQLite and a local artifact directory. Treat this as a single-instance deployment. Do not enable multiple IIS instances with per-instance SQLite files or local artifact directories: durable job state and evidence would split across instances. Before scale-out, provide a shared transactional database and shared, concurrency-safe artifact storage, then validate leases, cancellation, and cleanup on that topology.
 
@@ -50,8 +50,8 @@ Deleting or restarting a run removes its screen-reader records and artifact dire
 
 - Confirm IIS can start the configured Node executable.
 - Run a VSR-enabled scan against an authorized public test page.
-- Verify a simulated result, transcript, and available diagnostics appear in the run view and CSV/JSON exports.
-- Confirm each artifact link returns only its run's file and no physical path.
+- Verify a simulated result and transcript appear in the run view and CSV/JSON exports.
+- Confirm the transcript link returns only its run's file and no physical path.
 - Cancel an active run; confirm the Node process exits and completed evidence remains.
 - Delete the run; confirm database rows and files are removed.
 - Recycle the app pool during a job; confirm the lease is recovered and no run remains stuck.

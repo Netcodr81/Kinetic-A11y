@@ -84,9 +84,6 @@ public sealed class ScreenReaderResultMapper(
 
         var allowedArtifacts = new Dictionary<string, (string Kind, string ContentType)>(StringComparer.Ordinal)
         {
-            ["screenshot"] = ("screenshot.png", "image/png"),
-            ["trace"] = ("trace.zip", "application/zip"),
-            ["video"] = ("video.webm", "video/webm"),
             ["transcript"] = ("transcript.txt", "text/plain; charset=utf-8")
         };
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -165,7 +162,7 @@ public sealed class ScreenReaderResultMapper(
             result.DurationMilliseconds is < 0 or > 300_000 ||
             transcript.Length > 200_000 ||
             checks.Count > 100 ||
-            artifacts.Count > 4 ||
+            artifacts.Count > 1 ||
             result.ErrorCode?.Length > 128 ||
             result.ErrorMessage?.Length > 1000)
         {

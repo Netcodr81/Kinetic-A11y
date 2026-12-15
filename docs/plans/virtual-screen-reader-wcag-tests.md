@@ -8,7 +8,7 @@ Virtual screen-reader testing alongside automated accessibility scans.
 
 ### Summary
 
-Add an opt-in screen-reader phase to discovery runs. The phase uses a Node/TypeScript Playwright worker and `@guidepup/virtual-screen-reader` to navigate successfully crawled public pages, capture simulated screen-reader output, run version-controlled WCAG 2.2 A/AA scenarios, and persist results and diagnostic artifacts with the existing automated scan results.
+Add an opt-in screen-reader phase to discovery runs. The phase uses a Node/TypeScript Playwright worker and `@guidepup/virtual-screen-reader` to navigate successfully crawled public pages, capture simulated screen-reader output, run version-controlled WCAG 2.2 A/AA scenarios, and persist results with the existing automated scan results. The only downloadable browser artifact is the transcript; screenshots, traces, and videos are not captured.
 
 The first release is headless and IIS-compatible. It does not run real NVDA. The initially proposed `@guidepup/playwright` package requires a real screen reader and headed operating-system session; those requirements are incompatible with an unattended IIS application pool. `@guidepup/virtual-screen-reader` runs against browser DOM and supplements axe-core testing, but it does not replace testing with real screen readers or users.
 
@@ -24,7 +24,7 @@ Users can optionally add a virtual screen-reader phase to a normal scan and see:
 - A separate virtual screen-reader score and WCAG 2.2 A/AA coverage.
 - A combined overall score that includes enabled accessibility categories.
 - Per-page and per-flow pass, fail, manual-review, and unavailable results.
-- Spoken-phrase transcripts, assertion differences, traces, screenshots, videos, and structured logs.
+- Spoken-phrase transcripts and assertion differences; structured results remain in the database.
 - Explicit limits showing which criteria were executed, not applicable, unavailable, or still require manual review.
 
 ### Business value
@@ -45,7 +45,7 @@ Users can optionally add a virtual screen-reader phase to a normal scan and see:
 - Keep manual-only criteria visible as `ManualReview` rather than silently treating them as passed.
 - Calculate screen-reader scores as `max(0, 100 - 5 * distinct failed WCAG criteria)`.
 - Preserve the existing score when virtual screen-reader testing is off.
-- Persist full diagnostic artifacts beside the run and delete them when the run is deleted or replaced.
+- Persist only the transcript artifact beside the run and delete it when the run is deleted or replaced.
 - Run the worker through an IIS-hosted background service using durable database jobs, not process-local queues.
 - Reuse the Playwright Chromium installation used by the current accessibility stack, with a pinned and verified compatibility relationship.
 - Expose clear unavailable states when worker infrastructure fails without failing otherwise usable crawl and axe results.
@@ -83,7 +83,8 @@ Users can optionally add a virtual screen-reader phase to a normal scan and see:
    - Passed, failed, skipped, manual-review, not-applicable, or unavailable state.
    - Duration and browser/engine/package versions.
    - Expected output, actual output, spoken-phrase transcript, and bounded error detail.
-   - Relative paths to screenshots, trace, video, transcript, and structured worker logs.
+   - A relative path to the transcript artifact only.
+   - Actionable failure guidance and bounded CSS selector hints for affected links and controls.
 10. Manual-only criteria remain in a criterion-coverage matrix and are never scored as passes or failures.
 11. A page receives a screen-reader score only when at least one applicable VSR assertion executes.
 12. Each distinct failed WCAG criterion reduces the page score by 5, with a minimum of 0.
@@ -108,7 +109,7 @@ Users can optionally add a virtual screen-reader phase to a normal scan and see:
 - **Scalability:** Large runs use the same `MaxPages` limit as axe. No separate smaller cap is introduced.
 - **Accessibility:** All new controls, live status, result tables, details, transcripts, and artifact links meet WCAG 2.2 AA and preserve keyboard operation.
 - **Security:** Public pages only. Worker URLs use validated HTTP/HTTPS destinations and must not bypass crawler host, redirect, or authentication-exclusion policy.
-- **Privacy:** Artifacts can contain sensitive page content and are treated as restricted operational data, not public static assets.
+- **Privacy:** Transcripts can contain sensitive page content and are treated as restricted operational data, not public static assets.
 - **Observability:** Structured logs include run, job, page, suite, test, attempt, duration, and reason codes without URLs containing credentials or full external response bodies.
 - **Portability:** The worker contract is explicit so a later real-screen-reader worker can consume the same jobs and results.
 
@@ -142,7 +143,7 @@ Users can optionally add a virtual screen-reader phase to a normal scan and see:
 3. User reviews criterion coverage and manual-review boundaries.
 4. User opens a page or flow result.
 5. User reads transcript and failed assertion differences.
-6. User opens or downloads restricted diagnostics.
+6. User reads or downloads the stored transcript.
 7. User exports CSV or JSON evidence.
 
 #### Recover from worker failure
@@ -179,7 +180,7 @@ Use a durable two-phase pipeline:
 2. At phase completion, an orchestrator persists one generic VSR job per successfully scored page plus matching critical-flow jobs.
 3. An IIS-hosted `ScreenReaderWorker` background service claims pending jobs from `DiscoveryDbContext` using a lease and attempt counter.
 4. The worker starts a bounded Node Playwright test process and passes a generated manifest path rather than concatenating URLs or test code into a shell command.
-5. Node Playwright loads `@guidepup/virtual-screen-reader` in each page, runs the selected generic or authored TypeScript specs, and writes a versioned JSON result plus diagnostics under the run artifact root.
+5. Node Playwright loads `@guidepup/virtual-screen-reader` in each page, runs the selected generic or authored TypeScript specs, and writes a versioned JSON result plus `transcript.txt` under the run artifact root. It does not create screenshots, traces, or videos.
 6. The .NET worker validates the JSON schema, size, status, criterion IDs, URLs, and artifact paths; maps results into EF entities; and updates run summaries.
 7. The run completes the screen-reader phase after all jobs are terminal.
 
@@ -290,7 +291,7 @@ Output:
 }
 ```
 
-The runner writes output to a server-assigned result file. The worker reads and validates the file; stdout and stderr are bounded diagnostics, not the primary data channel. No result text is trusted until deserialized and constrained.
+The runner writes output to a server-assigned result file. The worker reads and validates the file; stdout and stderr are bounded diagnostics, not the primary data channel. Successful output may declare only one artifact: `transcript.txt`. No result text is trusted until deserialized and constrained.
 
 ### Critical-flow registry
 
@@ -338,7 +339,7 @@ Artifacts live beneath a configurable root outside `wwwroot`, partitioned by `ru
 - Resolves canonical paths before reads and writes.
 - Rejects paths outside the configured root.
 - Enforces file count, individual size, and total run-size limits.
-- Stores only configured artifact types.
+- Stores only the transcript artifact; the worker does not capture screenshots, traces, or videos.
 - Deletes the run directory after successful deletion/restart orchestration.
 - Is suitable for a shared network/object-store adapter without changing result contracts.
 - Serves artifacts only through validated endpoints; never exposes the physical directory.
@@ -389,7 +390,7 @@ Implementation uses the following order. Each task includes its intended file su
 
 - [x] `docs/adr/ADR-0001-virtual-screen-reader-testing.md` — Record why first release uses `@guidepup/virtual-screen-reader` instead of real NVDA/`@guidepup/playwright`, the separate-category/combined-score policy, IIS hosting choice, limitations, and migration path to a future real-screen-reader worker. **Acceptance:** Package and browser constraints, manual-testing boundary, and scale-out assumptions are explicit.
 - [x] `src/Kinetic-A11y.Web/package.json`, `src/Kinetic-A11y.Web/package-lock.json` — Add pinned `@guidepup/virtual-screen-reader` and `@playwright/test` dependencies plus screen-reader scripts; preserve Tailwind scripts. **Acceptance:** `npm ci` is deterministic and the installed Playwright revision matches the .NET Playwright revision.
-- [ ] `src/Kinetic-A11y.Web/screen-reader/playwright.config.ts` — Configure headless Chromium, one worker, shared browser executable discovery, timeouts, video/trace/screenshot settings, and JSON output. **Acceptance:** A local fixture page launches and VSR browser module navigation completes.
+- [ ] `src/Kinetic-A11y.Web/screen-reader/playwright.config.ts` — Configure headless Chromium, one worker, shared browser executable discovery, timeouts, and JSON output without video, trace, or screenshot capture. **Acceptance:** A local fixture page launches and VSR browser module navigation completes.
 - [x] `src/Kinetic-A11y.Web/screen-reader/virtual-screen-reader.mjs`, `src/Kinetic-A11y.Web/screen-reader/smoke.mjs` — Build the smallest deterministic VSR proof with headings, landmarks, links, and named controls. **Acceptance:** `npm run screen-reader:test` passes without NVDA or an interactive desktop.
 
 ### Phase 2: Worker and result contracts
@@ -442,7 +443,7 @@ Implementation uses the following order. Each task includes its intended file su
 - [x] `tests/Kinetic-A11y.Web.Tests/ScreenReaderArtifactStoreTests.cs` — Test canonical paths, traversal rejection, size limits, deletion, and missing files. **Acceptance:** No read or write can cross the configured root.
 - [ ] `tests/Kinetic-A11y.Web.Tests/DiscoveryRunControlTests.cs` — Test that restart/delete wait for the Node worker and clean VSR artifacts. **Acceptance:** No active process or writer remains after the operation returns.
 - [ ] `tests/Kinetic-A11y.Web.Tests/Components/ScreenReaderResultsTests.cs` — Add bUnit coverage for pending, passed, failed, manual-review, unavailable, and empty states. **Acceptance:** Controls and details expose intended accessible names and status content.
-- [ ] `src/Kinetic-A11y.Web/screen-reader/specs/*.spec.ts` — Maintain fast fixture tests for navigation, WCAG mappings, transcript assertions, and artifact generation. **Acceptance:** Node specs are deterministic and do not contact public sites.
+- [ ] `src/Kinetic-A11y.Web/screen-reader/specs/*.spec.ts` — Maintain fast fixture tests for navigation, WCAG mappings, and transcript assertions. **Acceptance:** Node specs are deterministic, do not contact public sites, and produce no screenshot, trace, or video files.
 - [ ] `tests/Kinetic-A11y.Web.Tests/WebsiteCrawlerTests.cs` — Extend existing crawl tests to prove VSR phase eligibility excludes HTTP 401, failed, and non-HTML pages. **Acceptance:** Existing crawler behavior remains covered.
 
 ### Phase 8: IIS deployment, documentation, and verification
@@ -482,7 +483,7 @@ Implementation uses the following order. Each task includes its intended file su
   - Missing labels or unexpected reading order.
   - Long transcript and timeout boundaries.
   - Redirect to an unapproved origin.
-- Tests write schema-valid output and all expected diagnostic artifact types.
+- Tests write schema-valid output and verify transcript-only artifact output.
 - Worker assertions must not depend on external network access.
 
 ### End-to-end testing
@@ -521,7 +522,7 @@ Run this manually on the target IIS-like Windows host because local developer la
 - Shell metacharacters in URL, suite, and file values.
 - Worker result with traversal paths or absolute paths.
 - Artifact endpoint IDOR attempts across run IDs.
-- Oversized transcript, video, trace, or log.
+- Oversized transcript or unsupported artifact descriptors.
 - Sensitive values appearing in process arguments or structured logs.
 
 ### Accessibility testing
@@ -554,7 +555,7 @@ URL validation alone remains incomplete protection. Network-level egress control
 
 ### Sensitive artifacts
 
-Screenshots, video, trace, transcript, and logs can contain page content. Store them outside `wwwroot`, do not log their full contents, serve through validated server endpoints, enforce artifact limits, and document retention. The plan assumes run lifetime retention; a later retention policy can shorten that lifetime.
+The transcript can contain page content. Store it outside `wwwroot`, do not log its full contents, serve it through validated server endpoints, enforce artifact limits, and document retention. The plan assumes run lifetime retention; a later retention policy can shorten that lifetime.
 
 ### Observability
 
@@ -617,7 +618,7 @@ Environment-specific deployment values must not be hardcoded into C# or TypeScri
 | Browser navigation executes third-party site scripts | Outbound traffic and sensitive page content | Existing trusted-use restriction, egress controls, allowed-host checks, artifact limits |
 | Spoken-phrase snapshots become brittle | Frequent failures after package/browser updates | Assert semantic substrings/events first; require review for snapshot updates |
 | Critical flows become stale with site changes | False failures or lost coverage | Host-owned TypeScript specs, versioned registry, clear assertion IDs, ownership metadata |
-| Full artifacts expose sensitive content | Data disclosure through links/backups | Store outside web root, controlled endpoints, future authentication, retention limits |
+| Transcript artifact exposes sensitive content | Data disclosure through links/backups | Store outside web root, controlled endpoints, future authentication, retention limits |
 | Current schema initialization can recreate outdated databases | Feature upgrades could destroy history if routed through probe | Use dedicated additive schema method and test existing schema upgrades |
 
 ## 9. Decisions and Open Questions
@@ -639,7 +640,7 @@ Environment-specific deployment values must not be hardcoded into C# or TypeScri
 13. Screen-reader score is separate and uses `max(0, 100 - 5 * distinct failed criteria)`.
 14. Axe and VSR scores are shown separately; combined overall includes enabled accessibility and quality categories.
 15. Infrastructure-unavailable VSR work does not fail otherwise usable crawl results.
-16. Full diagnostics are stored with the run and removed on delete/restart.
+16. The transcript artifact is stored with the run and removed on delete/restart; screenshots, traces, and videos are not captured.
 17. Transient infrastructure failures receive bounded retries; assertion failures do not.
 18. No credentials or authenticated-site sessions are collected.
 
@@ -676,7 +677,7 @@ Environment-specific deployment values must not be hardcoded into C# or TypeScri
 - [x] Results distinguish passed, failed, skipped, manual-review, not-applicable, and unavailable.
 - [x] Axe score, VSR score, and combined score are independently visible and numerically consistent.
 - [x] VSR-disabled runs retain existing score behavior.
-- [x] Full diagnostics persist under the restricted run artifact root and delete with the run.
+- [x] Only the transcript persists under the restricted run artifact root and is deleted with the run.
 - [x] Artifact and process limits protect IIS from unbounded consumption.
 - [ ] Run UI, exports, and artifact endpoints preserve keyboard access and WCAG 2.2 AA behavior.
 - [ ] Unit, integration, Node Playwright, persistence, cancellation, security, and component tests pass.

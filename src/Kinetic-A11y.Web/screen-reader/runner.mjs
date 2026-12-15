@@ -48,7 +48,6 @@ export async function runManifest(manifestPath) {
     browser = await chromium.launch({ headless: true });
     context = await browser.newContext({
       viewport: { width: 1280, height: 720 },
-      recordVideo: { dir: artifactDirectory },
     });
     await context.route("**/*", async (route) => {
       const requestUrl = route.request().url();
@@ -75,9 +74,7 @@ export async function runManifest(manifestPath) {
       }
     });
     await registerVirtualScreenReaderRoute(context);
-
     const page = await context.newPage();
-    await context.tracing.start({ screenshots: true, snapshots: true });
     const response = await page.goto(manifest.pageUrl, {
       waitUntil: "domcontentloaded",
       timeout: manifest.timeoutMs,
@@ -107,10 +104,7 @@ export async function runManifest(manifestPath) {
     const pageEvidence = await readPageWithVirtualScreenReader(page);
     const transcript = pageEvidence.phrases.join("\n").slice(0, 200000);
     const checks = createChecks(pageEvidence);
-    const screenshotPath = path.join(artifactDirectory, "screenshot.png");
-    await page.screenshot({ path: screenshotPath, fullPage: false, animations: "disabled" });
     await writeFile(path.join(artifactDirectory, "transcript.txt"), transcript, "utf8");
-    await context.tracing.stop({ path: path.join(artifactDirectory, "trace.zip") });
 
     result = {
       schemaVersion,
@@ -122,13 +116,8 @@ export async function runManifest(manifestPath) {
       durationMilliseconds: Date.now() - startedAt,
       transcript,
       checks,
-      artifacts: [
-        { kind: "screenshot", path: "screenshot.png" },
-        { kind: "transcript", path: "transcript.txt" },
-      ],
+      artifacts: [{ kind: "transcript", path: "transcript.txt" }],
     };
-
-    result.artifacts.push({ kind: "trace", path: "trace.zip" });
   } catch (error) {
     result = {
       schemaVersion,
@@ -148,14 +137,6 @@ export async function runManifest(manifestPath) {
     if (context) {
       try {
         await context.close();
-        const videoFile = await findVideo(artifactDirectory);
-        if (videoFile) {
-          const videoPath = path.join(artifactDirectory, "video.webm");
-          if (videoFile !== videoPath) {
-            await rename(videoFile, videoPath);
-          }
-          result?.artifacts.push({ kind: "video", path: "video.webm" });
-        }
       } catch {
         result ??= unavailableResult(manifest.pageUrl, "artifact-finalization-failed");
       }
@@ -169,39 +150,68 @@ export async function runManifest(manifestPath) {
   return result;
 }
 
-function createChecks(evidence) {
-  const unnamedLinks = evidence.unnamedLinks.join(", ");
-  const unnamedControls = evidence.unnamedControls.join(", ");
+export function createChecks(evidence) {
+  const unnamedLinks = evidence.unnamedLinks;
+  const unnamedControls = evidence.unnamedControls;
   return [
     check("2.4.2", "A", "generic.document-title", "A non-empty document title", evidence.title || "(empty)",
-      evidence.title.length > 0),
+      evidence.title.length > 0, "head > title",
+      "Add a descriptive, non-empty <title> element inside the page head."),
     check("2.4.4", "A", "generic.link-name", "Every visible link has an accessible name",
-      unnamedLinks || "All visible links have names", evidence.unnamedLinks.length === 0),
+      describeMissingNames(unnamedLinks, "link", "links"), unnamedLinks.length === 0,
+      formatTargetSelectors(unnamedLinks),
+      "Give each affected link an accessible name. Use the selector hints below to locate the links."),
     check("4.1.2", "A", "generic.control-name", "Every visible interactive control has an accessible name",
-      unnamedControls || "All visible controls have names", evidence.unnamedControls.length === 0),
+      describeMissingNames(unnamedControls, "interactive control", "interactive controls"),
+      unnamedControls.length === 0, formatTargetSelectors(unnamedControls),
+      "Associate each affected control with a label or accessible name. Use the selector hints below to locate the controls."),
     ...[
-      ["1.3.1", "A", "generic.structure", "Heading and landmark structure needs manual review."],
-      ["1.3.2", "A", "generic.reading-order", "Meaningful reading order needs manual review."],
-      ["2.4.3", "A", "generic.focus-order", "Keyboard focus order needs manual review."],
-      ["2.4.6", "AA", "generic.heading-purpose", "Heading purpose needs manual review."],
-      ["2.4.7", "AA", "generic.focus-visible", "Focus visibility needs manual review."],
-      ["2.4.11", "AA", "generic.focus-not-obscured", "Focus visibility and obscuration need manual review."],
-      ["3.2.1", "A", "generic.focus-change", "Unexpected context changes on focus need manual review."],
-      ["3.3.2", "A", "generic.input-labels", "Instructions and labels need manual review."],
+      ["1.3.1", "A", "generic.structure", "Review heading hierarchy and confirm landmarks identify the page regions."],
+      ["1.3.2", "A", "generic.reading-order", "Compare the DOM reading sequence with the visual and logical page sequence."],
+      ["2.4.3", "A", "generic.focus-order", "Tab through the page and confirm keyboard focus follows a logical order."],
+      ["2.4.6", "AA", "generic.heading-purpose", "Check that headings and labels describe their sections and controls."],
+      ["2.4.7", "AA", "generic.focus-visible", "Use keyboard navigation and confirm the focused element is visibly indicated."],
+      ["2.4.11", "AA", "generic.focus-not-obscured", "Check that sticky headers, overlays, or other content do not fully hide keyboard focus."],
+      ["3.2.1", "A", "generic.focus-change", "Move focus between controls and confirm focus alone does not unexpectedly change context."],
+      ["3.3.2", "A", "generic.input-labels", "Check that form controls have labels and instructions for required formats."],
     ].map(([criterionId, level, testId, message]) => ({
       criterionId,
       level,
       status: "manual-review",
       testId,
       expected: "A human reviewer evaluates this criterion.",
-      actual: "Not automated by the generic VSR checks.",
+      actual: "This criterion is not automated; review the guidance below.",
       message,
       target: null,
     })),
   ];
 }
 
-function check(criterionId, level, testId, expected, actual, passed) {
+function describeMissingNames(elements, singular, plural) {
+  if (elements.length === 0) {
+    return `All visible ${plural} have accessible names.`;
+  }
+
+  const noun = elements.length === 1 ? singular : plural;
+  const verb = elements.length === 1 ? "is missing an accessible name." : "are missing accessible names.";
+  const count = elements.length >= 100 ? "At least 100" : elements.length;
+  return `${count} visible ${noun} ${verb}`;
+}
+
+function formatTargetSelectors(selectors) {
+  const targets = [];
+  for (const selector of selectors.slice(0, 10)) {
+    const candidate = [...targets, selector].join("\n");
+    if (candidate.length > 2048) {
+      break;
+    }
+
+    targets.push(selector);
+  }
+  return targets.join("\n");
+}
+
+function check(criterionId, level, testId, expected, actual, passed, target = null, failureMessage = null) {
   return {
     criterionId,
     level,
@@ -209,8 +219,8 @@ function check(criterionId, level, testId, expected, actual, passed) {
     testId,
     expected,
     actual,
-    message: passed ? null : `${expected}; received: ${actual}`,
-    target: null,
+    message: passed ? null : failureMessage ?? `${expected}; received: ${actual}`,
+    target: passed ? null : target,
   };
 }
 
@@ -290,15 +300,6 @@ function isPublicAddress(address) {
 function isWithin(directory, file) {
   const relative = path.relative(directory, file);
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
-}
-
-async function findVideo(directory) {
-  const { readdir } = await import("node:fs/promises");
-  const files = await readdir(directory);
-  const videoFile = files.find((file) => file.endsWith(".webm"));
-  return videoFile
-    ? path.join(directory, videoFile)
-    : null;
 }
 
 function unavailableResult(pageUrl, errorCode) {

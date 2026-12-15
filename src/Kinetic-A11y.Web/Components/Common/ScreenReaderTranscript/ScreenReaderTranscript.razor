@@ -1,0 +1,16 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="space-y-2">
+    <div class="flex flex-wrap items-center gap-3">
+        <button @ref="_playbackButton"
+                class="btn btn-outline bg-slate-800 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+                type="button">
+            @(_isSpeaking ? "Stop reading transcript" : "Read transcript aloud")
+        </button>
+        <span class="text-sm text-slate-700" role="status" aria-atomic="true">@_statusMessage</span>
+    </div>
+    <pre @key="_transcriptVersion"
+         @ref="_transcriptElement"
+         class="transcript-content max-h-96 overflow-auto whitespace-pre-wrap break-words border border-slate-300 bg-slate-50 p-3">@Transcript</pre>
+</div>

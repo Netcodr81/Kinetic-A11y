@@ -17,6 +17,9 @@ public sealed class ScreenReaderResultMapperTests
     [InlineData("\"Transcript\"", "[{\"criterionId\":\"9.9.9\",\"level\":\"A\",\"status\":\"passed\",\"testId\":\"unknown\"}]", "[]")]
     [InlineData("\"Transcript\"", "[{\"criterionId\":\"2.4.4\",\"level\":\"A\",\"status\":\"passed\",\"testId\":\"duplicate\"},{\"criterionId\":\"2.4.4\",\"level\":\"A\",\"status\":\"passed\",\"testId\":\"duplicate\"}]", "[]")]
     [InlineData("\"Transcript\"", "[]", "[{\"kind\":\"screenshot\",\"path\":\"../result.json\"}]")]
+    [InlineData("\"Transcript\"", "[]", "[{\"kind\":\"screenshot\",\"path\":\"screenshot.png\"}]")]
+    [InlineData("\"Transcript\"", "[]", "[{\"kind\":\"trace\",\"path\":\"trace.zip\"}]")]
+    [InlineData("\"Transcript\"", "[]", "[{\"kind\":\"video\",\"path\":\"video.webm\"}]")]
     public async Task MapAsync_WhenWorkerContractIsInvalid_RejectsWorkerResult(
         string transcript,
         string checks,
@@ -74,6 +77,9 @@ public sealed class ScreenReaderResultMapperTests
             };
             var artifactStore = CreateArtifactStore(root);
             artifactStore.PrepareJobDirectory(job.DiscoveryRunId, job.Id);
+            await File.WriteAllTextAsync(
+                artifactStore.GetArtifactPath(job.DiscoveryRunId, job.Id, "transcript.txt"),
+                "Page title");
             await File.WriteAllTextAsync(artifactStore.GetResultPath(job.DiscoveryRunId, job.Id), $$"""
                 {
                   "schemaVersion": 1,
@@ -91,7 +97,9 @@ public sealed class ScreenReaderResultMapperTests
                       "status": "failed",
                       "testId": "generic.link-name",
                       "expected": "Named links",
-                      "actual": "Unnamed link"
+                      "actual": "1 visible link is missing an accessible name.",
+                      "message": "Give each affected link an accessible name.",
+                      "target": "body > main:nth-of-type(1) > a:nth-of-type(2)"
                     },
                     {
                       "criterionId": "1.3.1",
@@ -100,7 +108,12 @@ public sealed class ScreenReaderResultMapperTests
                       "testId": "generic.structure"
                     }
                   ],
-                  "artifacts": []
+                  "artifacts": [
+                    {
+                      "kind": "transcript",
+                      "path": "transcript.txt"
+                    }
+                  ]
                 }
                 """);
             var mapper = new ScreenReaderResultMapper(
@@ -111,6 +124,12 @@ public sealed class ScreenReaderResultMapperTests
 
             Assert.Equal(95, mapped.Result.Score);
             Assert.Equal(ScreenReaderJobStatus.Failed, mapped.Result.Status);
+            var artifact = Assert.Single(mapped.Result.Artifacts);
+            Assert.Equal("transcript", artifact.Kind);
+            Assert.Equal("transcript.txt", artifact.RelativePath);
+            var linkCheck = Assert.Single(mapped.Result.Criteria, x => x.CriterionId == "2.4.4");
+            Assert.Equal("Give each affected link an accessible name.", linkCheck.Message);
+            Assert.Equal("body > main:nth-of-type(1) > a:nth-of-type(2)", linkCheck.Target);
             Assert.Equal(
                 ScreenReaderCheckStatus.ManualReview,
                 Assert.Single(mapped.Result.Criteria, x => x.CriterionId == "1.3.1").Status);

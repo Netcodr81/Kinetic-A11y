@@ -81,10 +81,28 @@ export async function readPageWithVirtualScreenReader(page, maxSteps = 5000) {
             return !name.trim();
           })
           .slice(0, 100)
-          .map((element) => {
-            const id = element.id ? `#${element.id}` : "";
-            return `${element.localName}${id}`;
-          });
+          .map(getCssSelector);
+      }
+
+      function getCssSelector(element) {
+        const segments = [];
+        let current = element;
+        while (current && segments.length < 8) {
+          if (current === document.body) {
+            segments.unshift("body");
+            break;
+          }
+
+          const parent = current.parentElement;
+          const siblings = parent
+            ? [...parent.children].filter((sibling) => sibling.localName === current.localName)
+            : [current];
+          const position = siblings.indexOf(current) + 1;
+          segments.unshift(`${current.localName}:nth-of-type(${position})`);
+          current = parent;
+        }
+
+        return segments.join(" > ");
       }
     },
     { moduleUrl: virtualScreenReaderModuleUrl, stepLimit: maxSteps },

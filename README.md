@@ -42,7 +42,9 @@ The worker checks document title and accessible names for visible links and comm
 
 Virtual screen-reader results remain separate from axe results. Each distinct failed criterion reduces its page score by five points, down to zero. Manual-review, skipped, and unavailable checks do not count as passes or failures. The overall page/site score includes the virtual screen-reader category only when enabled; it remains unavailable while any enabled category has no successful result. A score is a prioritization aid, not proof of WCAG conformance. Use real assistive technology and manual testing, including testing with screen-reader users, for conformance evaluation.
 
-Each result may include a transcript, screenshot, trace, or video. These files can contain sensitive site content and are stored outside `wwwroot` in `ScreenReader:ArtifactDirectory`. The JSON and CSV exports include criterion evidence and artifact links. Downloads are scoped to the run and known artifact types, but the app has no authentication; deploy only in a trusted environment. Delete or restart a run to remove its saved screen-reader artifacts.
+Each VSR result stores its spoken transcript only; screenshots, traces, and videos are not captured. The transcript can contain sensitive site content and is stored outside `wwwroot` in `ScreenReader:ArtifactDirectory`. JSON and CSV exports include criterion evidence and a transcript link. Downloads are scoped to the run, but the app has no authentication; deploy only in a trusted environment. Delete or restart a run to remove its saved screen-reader transcript.
+
+Failed title, link-name, and control-name checks include fix guidance; link and control failures also provide CSS selector hints for locating affected elements in browser developer tools.
 
 The worker requires Node.js and the exact configured `ScreenReader:ExpectedVirtualScreenReaderVersion` and `ScreenReader:ExpectedPlaywrightVersion`; mismatches produce an unavailable result. The Playwright Chromium browser must be installed for the identity running the app. See [IIS worker deployment](docs/deployment/iis-screen-reader-worker.md) for publishing, browser installation, artifact storage, and scale-out limitations.
 
@@ -89,7 +91,7 @@ Settings are in `src/Kinetic-A11y.Web/appsettings.json`:
 | `ScreenReader` | `ArtifactDirectory` | Restricted artifact root, relative to the app content root unless absolute. Must remain outside `wwwroot`. |
 | `ScreenReader` | `ExpectedVirtualScreenReaderVersion` / `ExpectedPlaywrightVersion` | Required worker package versions. The runner reports an unavailable result if installed versions differ. |
 | `ScreenReader` | `MaxAttempts`, `ProcessTimeoutSeconds`, `LeaseSeconds` | Retry and process-lease bounds. Lease duration must exceed the process timeout. |
-| `ScreenReader` | `MaxArtifactBytes`, `MaxRunArtifactBytes` | Per-file and per-run artifact size limits. |
+| `ScreenReader` | `MaxArtifactBytes`, `MaxRunArtifactBytes` | Per-file and per-run transcript artifact size limits. |
 
 Issue previews are captured for the highest-impact stored WCAG violations when their target can be located in the scanned page. PNG files are stored outside the web root; only their generated relative paths are stored in SQLite. Previews are removed when a run is deleted or replaced. Screenshots can contain sensitive page content, so keep the app and preview directory within a trusted environment.
 

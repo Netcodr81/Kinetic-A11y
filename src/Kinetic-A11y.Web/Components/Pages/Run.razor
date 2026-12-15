@@ -1,6 +1,7 @@
 @page "/runs/{RunId:guid}"
 @rendermode InteractiveServer
 @using Kinetic_A11y.Web.Components.Common.StylizedHeader
+@using Kinetic_A11y.Web.Components.Common.ScreenReaderTranscript
 @using Kinetic
 @implements IAsyncDisposable
 @inject IDbContextFactory<DiscoveryDbContext> DbFactory
@@ -123,7 +124,7 @@ else
                 </BbDataTableColumn>
                 <BbDataTableColumn TData="DiscoveredPdf" TValue="string" Property="@(t => t.Url)" Header="PDF Url" Sortable="true">
                     <CellTemplate Context="pdf">
-                        <a class="text-blue-600 underline underline-offset-2" href="@pdf.Url" target="_blank" rel="noopener noreferrer">Open PDF</a>
+                        <a class="text-blue-600 underline underline-offset-2" href="@pdf.Url" target="_blank" rel="noopener noreferrer" aria-describedby="">Open @pdf.FileName <span class="sr-only"> in a new tab</span></a>
                     </CellTemplate>
                 </BbDataTableColumn>
             </Columns>
@@ -365,13 +366,13 @@ else
         <section aria-labelledby="screen-reader-heading" class="my-6">
             <div class="toolbar">
                 <StylizedHeader HeaderLevel="HeaderLevel.H2" HeaderText="Virtual Screen-Reader Results" Class="mb-0"/>
-                <div class="flex flex-wrap gap-2">
+                <div class="flex flex-wrap gap-2 my-4">
                     <a class="btn bg-green-600 text-white" href="/runs/@RunId/screen-reader/export.csv">Export screen-reader CSV</a>
                     <a class="btn bg-green-600 text-white" href="/runs/@RunId/screen-reader/export.json">Export screen-reader JSON</a>
                 </div>
             </div>
             <p class="mb-3 text-sm text-slate-700" id="screen-reader-heading">
-                Guidepup Virtual Screen Reader simulates screen-reader output in a browser. It supplements axe-core; it does not use a real screen reader or establish WCAG conformance. Manual review remains required for criteria marked ManualReview.
+                Virtual Screen Reader simulates screen-reader output in a browser. It supplements axe-core; it does not use a real screen reader or establish WCAG conformance. Manual review remains required for criteria marked Manual-Review.
             </p>
             <p class="mb-3 text-sm text-slate-700" role="status">
                 Phase: @run.ScreenReaderStatus. Jobs: @screenReaderJobs.Count(x => x.Status is ScreenReaderJobStatus.Passed or ScreenReaderJobStatus.Failed) completed, @screenReaderJobs.Count(x => x.Status == ScreenReaderJobStatus.Unavailable) unavailable, @screenReaderJobs.Count(x => x.Status is ScreenReaderJobStatus.Pending or ScreenReaderJobStatus.Running) pending or running.
@@ -384,90 +385,117 @@ else
             else
             {
                 <div class="result-table">
-                    <table class="w-full border-collapse text-left">
-                        <caption class="sr-only">Virtual screen-reader test jobs and evidence</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col" class="border-b p-2">Page or flow</th>
-                                <th scope="col" class="border-b p-2">Status</th>
-                                <th scope="col" class="border-b p-2">Score</th>
-                                <th scope="col" class="border-b p-2">Details and evidence</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var job in screenReaderJobs)
-                            {
-                                <tr>
-                                    <th scope="row" class="max-w-[24rem] break-words border-b p-2">
+                    <BbDataTable TData="ScreenReaderJob" Data="screenReaderJobs" InitialPageSize="25" PageSizes="[25, 50, 100]" ShowToolbar="false">
+                        <Columns>
+                            <BbDataTableColumn TData="ScreenReaderJob" TValue="string" Property="@(job => job.PageUrl)" Header="Page or flow" Sortable="true">
+                                <CellTemplate Context="job">
+                                    <div class="max-w-[24rem] break-words py-1">
                                         <a class="text-blue-700 underline underline-offset-2" href="@job.PageUrl" target="_blank" rel="noopener noreferrer">@job.PageUrl</a>
-                                        <span class="block text-sm font-normal text-slate-700">@job.Kind: @job.SuiteId</span>
-                                    </th>
-                                    <td class="border-b p-2">@job.Status</td>
-                                    <td class="border-b p-2">@(job.Result?.Score?.ToString() ?? "N/A")</td>
-                                    <td class="border-b p-2">
-                                        <details>
-                                            <summary class="cursor-pointer rounded-sm underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2">
-                                                Show test evidence
-                                            </summary>
-                                            <div class="min-w-[18rem] max-w-3xl py-3">
-                                                @if (job.Result is null)
+                                        <span class="mt-1 block text-sm text-slate-700">@ScreenReaderResultDisplay.GetJobLabel(job)</span>
+                                    </div>
+                                </CellTemplate>
+                            </BbDataTableColumn>
+                            <BbDataTableColumn TData="ScreenReaderJob" TValue="ScreenReaderJobStatus" Property="@(job => job.Status)" Header="Status" Sortable="true">
+                                <CellTemplate Context="job">@job.Status</CellTemplate>
+                            </BbDataTableColumn>
+                            <BbDataTableColumn TData="ScreenReaderJob" TValue="int?" Property="@(job => job.Result?.Score)" Header="Score" Sortable="true">
+                                <CellTemplate Context="job">@(job.Result?.Score?.ToString() ?? "N/A")</CellTemplate>
+                            </BbDataTableColumn>
+                            <BbDataTableColumn TData="ScreenReaderJob" TValue="Guid" Property="@(job => job.Id)" Header="Details and evidence" Sortable="false">
+                                <CellTemplate Context="job">
+                                    <details>
+                                        <summary class="cursor-pointer rounded-sm underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2">
+                                            Show test evidence
+                                        </summary>
+                                        <div class="max-w-3xl space-y-3 py-3">
+                                            @if (job.Result is null)
+                                            {
+                                                <p>No result is available yet. @job.ErrorCode</p>
+                                            }
+                                            else
+                                            {
+                                                <p class="text-sm text-slate-700">
+                                                    <strong>Duration:</strong> @job.Result.DurationMilliseconds ms.
+                                                    <strong>Engine:</strong> @job.Result.Engine @job.Result.EngineVersion.
+                                                    <strong>Browser:</strong> @job.Result.BrowserVersion.
+                                                </p>
+                                                @if (!string.IsNullOrWhiteSpace(job.Result.ErrorMessage))
                                                 {
-                                                    <p>No result is available yet. @job.ErrorCode</p>
+                                                    <p class="break-words text-sm text-slate-700"><strong>Result:</strong> @job.Result.ErrorMessage</p>
                                                 }
-                                                else
+                                                @if (job.Result.Criteria.Count > 0)
                                                 {
-                                                    <p>Duration: @job.Result.DurationMilliseconds ms. Engine: @job.Result.Engine @job.Result.EngineVersion. Browser: @job.Result.BrowserVersion.</p>
-                                                    @if (!string.IsNullOrWhiteSpace(job.Result.ErrorMessage))
-                                                    {
-                                                        <p class="mt-2">Result: @job.Result.ErrorMessage</p>
-                                                    }
-                                                    @if (job.Result.Criteria.Count > 0)
-                                                    {
-                                                        <h3 class="mt-3 font-semibold">WCAG checks and coverage</h3>
-                                                        <ul class="list-disc space-y-1 pl-5">
-                                                            @foreach (var check in job.Result.Criteria)
-                                                            {
-                                                                <li>
-                                                                    WCAG @check.CriterionId, Level @check.Level: @check.Status. @check.TestId
-                                                                    @if (!string.IsNullOrWhiteSpace(check.Message))
-                                                                    {
-                                                                        <span>@check.Message</span>
-                                                                    }
-                                                                    @if (!string.IsNullOrWhiteSpace(check.Expected) || !string.IsNullOrWhiteSpace(check.Actual))
-                                                                    {
-                                                                        <span> Expected: @check.Expected. Actual: @check.Actual.</span>
-                                                                    }
-                                                                    @if (!string.IsNullOrWhiteSpace(check.Target))
-                                                                    {
-                                                                        <code>@check.Target</code>
-                                                                    }
-                                                                </li>
-                                                            }
-                                                        </ul>
-                                                    }
-                                                    @if (!string.IsNullOrWhiteSpace(job.Result.Transcript))
-                                                    {
-                                                        <h3 class="mt-3 font-semibold">Simulated transcript</h3>
-                                                        <pre class="max-h-96 overflow-auto whitespace-pre-wrap break-words border border-slate-300 bg-slate-50 p-3">@job.Result.Transcript</pre>
-                                                    }
-                                                    @if (job.Result.Artifacts.Count > 0)
-                                                    {
-                                                        <h3 class="mt-3 font-semibold">Diagnostic artifacts</h3>
-                                                        <ul class="list-disc pl-5">
-                                                            @foreach (var artifact in job.Result.Artifacts)
-                                                            {
-                                                                <li><a class="text-blue-700 underline underline-offset-2" href="/runs/@RunId/screen-reader/artifacts/@artifact.Id">@artifact.Kind</a> (@artifact.SizeBytes bytes)</li>
-                                                            }
-                                                        </ul>
-                                                    }
+                                                    <h3 class="pt-2 font-semibold">WCAG checks and coverage</h3>
+                                                    <p class="text-sm text-slate-700 my-3">
+                                                        Failed indicates an automated check failed; those checks include remediation guidance and selector hints when available. Open the page link above to inspect affected elements. Manual-review and unavailable checks are not passing results.
+                                                    </p>
+                                                    <ul class="space-y-3">
+                                                        @foreach (var check in job.Result.Criteria)
+                                                        {
+                                                            <li class="rounded-md border border-slate-300 p-3">
+                                                                <div class="flex flex-wrap items-start justify-between gap-2">
+                                                                    <div class="min-w-0">
+                                                                        <h4 class="font-semibold">WCAG @check.CriterionId (Level @check.Level): @ScreenReaderResultDisplay.GetCriterionName(check.CriterionId)</h4>
+                                                                        <p class="mt-1 break-words text-sm text-slate-700">@ScreenReaderResultDisplay.GetCheckName(check.TestId)</p>
+                                                                    </div>
+                                                                    <span class="inline-flex rounded-full border border-slate-300 px-2 py-1 text-xs font-medium">@ScreenReaderResultDisplay.GetCheckStatusLabel(check.Status)</span>
+                                                                </div>
+                                                                @if (!string.IsNullOrWhiteSpace(check.Message))
+                                                                {
+                                                                    <p class="mt-3 break-words text-sm text-slate-700"><strong>Guidance:</strong> @check.Message</p>
+                                                                }
+                                                                @if (!string.IsNullOrWhiteSpace(check.Expected) || !string.IsNullOrWhiteSpace(check.Actual))
+                                                                {
+                                                                    <dl class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                                                        @if (!string.IsNullOrWhiteSpace(check.Expected))
+                                                                        {
+                                                                            <div class="min-w-0">
+                                                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-700">Expected</dt>
+                                                                                <dd class="mt-1 break-words text-sm">@check.Expected</dd>
+                                                                            </div>
+                                                                        }
+                                                                        @if (!string.IsNullOrWhiteSpace(check.Actual))
+                                                                        {
+                                                                            <div class="min-w-0">
+                                                                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-700">Observed</dt>
+                                                                                <dd class="mt-1 break-words text-sm">@check.Actual</dd>
+                                                                            </div>
+                                                                        }
+                                                                    </dl>
+                                                                }
+                                                                @if (!string.IsNullOrWhiteSpace(check.Target))
+                                                                {
+                                                                    <div class="mt-3">
+                                                                        <p class="mb-1 text-sm font-semibold">Inspect these CSS selector hints in browser developer tools (up to 10 shown):</p>
+                                                                        <pre class="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-slate-200 bg-slate-50 p-2 text-xs">@check.Target</pre>
+                                                                    </div>
+                                                                }
+                                                            </li>
+                                                        }
+                                                    </ul>
                                                 }
-                                            </div>
-                                        </details>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                                                @if (!string.IsNullOrWhiteSpace(job.Result.Transcript))
+                                                {
+                                                    <h3 class="my-3 font-semibold">Transcript</h3>
+                                                    <ScreenReaderTranscript Transcript="@job.Result.Transcript" />
+                                                }
+                                                @if (job.Result.Artifacts.Count > 0)
+                                                {
+                                                    <h3 class="mt-3 font-semibold">Download Transcript</h3>
+                                                    <ul class="list-disc pl-5">
+                                                        @foreach (var artifact in job.Result.Artifacts)
+                                                        {
+                                                            <li><a class="text-blue-700 underline underline-offset-2" href="/runs/@RunId/screen-reader/artifacts/@artifact.Id">@(artifact.Kind == "transcript" ? "Transcript" : artifact.Kind)</a> (@artifact.SizeBytes bytes)</li>
+                                                        }
+                                                    </ul>
+                                                }
+                                            }
+                                        </div>
+                                    </details>
+                                </CellTemplate>
+                            </BbDataTableColumn>
+                        </Columns>
+                    </BbDataTable>
                 </div>
             }
         </section>

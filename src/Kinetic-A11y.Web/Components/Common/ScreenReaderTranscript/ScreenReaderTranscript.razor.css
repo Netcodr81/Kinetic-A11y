@@ -1,0 +1,7 @@
+.transcript-content ::deep .transcript-word-current {
+    border-radius: 0.125rem;
+    background-color: #fde047;
+    color: #0f172a;
+    font-weight: 600;
+    outline: 1px solid #a16207;
+}
