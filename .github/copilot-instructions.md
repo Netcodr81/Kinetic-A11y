@@ -38,43 +38,21 @@ The repository-level VS Code MCP configuration at `.vscode/mcp.json` launches Pl
 - Keep SQLite compatibility additive where possible. `EnsureCreated` does not apply migrations, and startup contains an explicit destructive recovery path for an outdated core schema.
 - The app accepts user-supplied URLs and has no authentication. Preserve the README's trusted-use and outbound-network precautions; URL scheme validation alone is not a complete SSRF defense.
 
-## Mandatory Grill-Me Planning Workflow
+## Required workflows
 
-When developing a plan, Copilot MUST use the Grill-Me skill located at:
+-   For architecture, feature, design, refactoring, roadmap, or approach planning: run `skills/grilling/SKILL.md` before producing a plan; inspect the repo first, save the plan under `docs/plans/`, and do not implement unless asked. Respect explicit opt-out; report if the skill is unavailable.
+-   Do not use Grill-Me for routine coding or straightforward explanations.
+-   For code review or implementation tasks, use the matching skill when it materially applies. Use `skills/caveman/SKILL.md` for concise, clear technical communication.
+-  When developing a feature, take into account the application is load-balanced across multiple instances. Avoid in-memory state that is not shared across instances. Use a distributed cache if available or database for shared state.
 
-`skills/grill-me/SKILL.md`
+## Completion
 
-### When to Invoke Grill-Me
+Build affected projects and run relevant unit, integration, component, and accessibility tests where practical. Review the diff. Report exactly what ran and its result; never claim an unrun check passed. Keep documentation current, update existing docs, record significant decisions as ADRs, and do not claim unverified functionality exists.
 
-Invoke Grill-Me whenever the user requests:
+## Detailed guidance
 
-- An implementation or development plan
-- Application or system architecture
-- Feature planning
-- Refactoring or restructuring plans
-- Technical design proposals
-- Implementation roadmaps
-- Technical specifications involving architectural or implementation decisions
-- Planning or evaluating multiple implementation approaches
+Path-specific rules live in `.github/instructions/`: C#, Blazor, accessibility, security, EF Core, testing, domain invariants, and Azure DevOps/backlog workflows. Do not duplicate those rules here.
 
-### Required Workflow
+## AI Credits Usage
 
-1. Read `skills/grill-me/SKILL.md` before beginning the planning process.
-2. Follow the skill's instructions, including its questioning, requirements discovery, and decision-making process.
-3. Inspect the existing repository and relevant documentation before asking questions.
-4. Use existing conversation context and repository information to avoid redundant questions.
-5. Do not prematurely generate an implementation plan before completing the required Grill-Me workflow.
-6. Once planning is complete, produce the requested plan using the established requirements and decisions.
-7. Do not begin implementation unless the user requests it.
-
-### Exceptions
-
-Do not invoke Grill-Me for routine coding, straightforward explanations, or tasks that do not require planning.
-
-If the user explicitly requests that Grill-Me not be used, respect that instruction.
-
-### Skill Integrity
-
-- Treat `skills/grill-me/SKILL.md` as the authoritative source for the Grill-Me workflow.
-- Do not duplicate or independently redefine the skill's planning methodology.
-- If the skill cannot be accessed, report the issue rather than silently substituting another planning process.
+If during a session, you reach an AI credit limit of 300, stop work immediately and confirm if the developer wants to continue. If they do not, write a summary of the work done to the `docs/incomplete-sessions/` folder and stop. If they do, continue until the next 300 credit limit is reached, then repeat the process.

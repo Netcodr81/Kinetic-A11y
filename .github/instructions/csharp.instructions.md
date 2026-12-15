@@ -6,7 +6,7 @@ applyTo: '**/*.cs'
 # C# Development
 
 ## C# Instructions
-- Always use the latest version C#, currently C# 14 features.
+- Always use the latest version C#, currently C# 15 features.
 - Write clear and concise comments for each function.
 
 ## General Instructions
@@ -27,7 +27,7 @@ applyTo: '**/*.cs'
 - Prefer file-scoped namespace declarations and single-line using directives.
 - Insert a newline before the opening curly brace of any code block (e.g., after `if`, `for`, `while`, `foreach`, `using`, `try`, etc.).
 - Ensure that the final return statement of a method is on its own line.
-- Use pattern matching and switch expressions wherever possible.
+- Use pattern matching and switch expressions when they improve clarity. Prefer explicit null checks and ordinary property comparisons over property patterns when that makes the code easier for the team to read.
 - Use `nameof` instead of string literals when referring to member names.
 - Ensure that XML doc comments are created for any public APIs. When applicable, include `<example>` and `<code>` documentation in the comments.
 
@@ -112,3 +112,41 @@ applyTo: '**/*.cs'
 - Demonstrate deployment to Azure App Service, Azure Container Apps, or other hosting options.
 - Show how to implement health checks and readiness probes.
 - Explain environment-specific configurations for different deployment stages.
+
+## Pattern Matching Restrictions
+
+Avoid using pattern matching as a substitute for conventional null checks.
+
+Specifically, do not generate:
+
+```csharp
+value is { } result
+value is not { } result
+```
+
+Do not introduce property patterns, recursive patterns, or variable designations when a straightforward conditional provides equivalent and clearer behavior.
+
+Pattern matching remains acceptable when it provides meaningful value, such as matching discriminated states, evaluating multiple properties, or handling switch expressions where it improves readability.
+
+## General Guidelines
+
+- Target .NET 10 / C# 14 unless the project specifies otherwise.
+- Follow `.editorconfig`, project analyzers, and nearby conventions.
+- Prefer file-scoped namespaces, `sealed` classes by default, composition, and clear naming.
+- Use primary constructors, `required` members, records, and pattern matching when they improve clarity—not mechanically.
+- Prefer immutable types for value-like data and explicit types for domain concepts.
+- Use async APIs for I/O. Propagate `CancellationToken` through public asynchronous workflows and pass it to downstream APIs.
+- Do not use `Task.Run` to wrap I/O or avoid implementing asynchronous APIs.
+- Avoid `.Result`, `.Wait()`, and async-over-sync patterns.
+- Do not introduce unnecessary interfaces, wrappers, factories, or abstractions. Add an interface when there is a meaningful boundary, multiple implementations, or a genuine test seam.
+- Register dependencies through existing feature/module DI extension methods. Avoid service locator patterns and unnecessary static service access.
+- Keep endpoints thin and feature-local; delegate behavior to application handlers.
+- Use structured logging with message templates and named properties.
+- Never log secrets, credentials, cookies, tokens, or sensitive data.
+- Catch exceptions only when handling, translating, or enriching them meaningfully. Preserve the original exception when rethrowing.
+- Do not swallow exceptions or use broad catch blocks as general control flow.
+- Do not introduce unused variables, dead code, commented-out implementation code, or new warnings.
+- Do not suppress analyzers without a documented reason.
+- Add XML documentation to public APIs when useful or required by repository conventions. Comment non-obvious rationale, business rules, and algorithms; do not narrate obvious code.
+- Before changing a type, search for its usages, registrations, serialization contracts, and tests.
+- Add or update focused tests for behavior changes.
