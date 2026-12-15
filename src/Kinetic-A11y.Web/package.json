@@ -1,13 +1,19 @@
 {
   "scripts": {
     "tailwind-build": "npx @tailwindcss/cli -i ./wwwroot/css/tailwind-input.css -o ./wwwroot/css/custom-components.css",
-    "tailwind-watch": "npx @tailwindcss/cli -i ./wwwroot/css/tailwind-input.css -o ./wwwroot/css/custom-components.css --watch"
+    "tailwind-watch": "npx @tailwindcss/cli -i ./wwwroot/css/tailwind-input.css -o ./wwwroot/css/custom-components.css --watch",
+    "screen-reader:test": "node ./screen-reader/smoke.mjs",
+    "screen-reader:worker": "node ./screen-reader/runner.mjs"
   },
   "dependencies": {
-    "@tailwindcss/cli": "^4.3.4",
-    "tailwindcss": "^4.3.0"
+    "@guidepup/virtual-screen-reader": "0.33.0",
+    "@playwright/test": "1.64.1"
   },
   "allowScripts": {
     "@parcel/watcher@2.6.0": true
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
   }
 }

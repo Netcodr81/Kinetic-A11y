@@ -5,11 +5,12 @@
 @import './theme.css';
 
 /* Configure source paths for scanning Razor files
-   (paths are relative to this file at wwwroot/css/app-input.css) */
+   (paths are relative to this file at wwwroot/css/tailwind-input.css) */
 @source "../../Pages";
 @source "../../Shared";
 @source "../../Components";
 @source "../../Features";
+@source not "../../screen-reader";
 
 @theme {
     --color-border: var(--border);

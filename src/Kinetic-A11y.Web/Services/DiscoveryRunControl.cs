@@ -7,6 +7,8 @@ public sealed class DiscoveryRunControl(
     IDbContextFactory<DiscoveryDbContext> dbFactory,
     DiscoveryQueue queue,
     IssuePreviewStore previews,
+    ScreenReaderWorker screenReaderWorker,
+    ScreenReaderArtifactStore screenReaderArtifacts,
     ILogger<DiscoveryRunControl> logger)
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -23,16 +25,25 @@ public sealed class DiscoveryRunControl(
             await using var db = await dbFactory.CreateDbContextAsync();
             var run = await db.DiscoveryRuns.SingleOrDefaultAsync(x => x.Id == runId)
                 ?? throw new InvalidOperationException("This discovery run no longer exists.");
+            run.CancellationRequested = true;
+            await db.SaveChangesAsync();
             if (_active.TryGetValue(runId, out var active))
             {
+                screenReaderWorker.CancelRun(runId);
+                await screenReaderWorker.CancelPendingJobsAsync(runId, CancellationToken.None);
                 await active.Cancellation.CancelAsync();
                 finished = active.Finished.Task;
             }
             else if (run.Status is DiscoveryRunStatus.Queued or DiscoveryRunStatus.Running)
             {
+                screenReaderWorker.CancelRun(runId);
+                await screenReaderWorker.CancelPendingJobsAsync(runId, CancellationToken.None);
                 run.Status = DiscoveryRunStatus.Cancelled;
                 run.CompletedAt = DateTimeOffset.UtcNow;
                 run.CurrentActivity = null;
+                run.ScreenReaderStatus = run.ScanScreenReader
+                    ? ScreenReaderRunStatus.Cancelled
+                    : ScreenReaderRunStatus.Disabled;
                 await db.SaveChangesAsync();
             }
         }
@@ -55,6 +66,7 @@ public sealed class DiscoveryRunControl(
             db.DiscoveryRuns.Remove(run);
             await db.SaveChangesAsync();
             previews.DeleteRun(runId);
+            screenReaderArtifacts.DeleteRun(runId);
         }
         finally { _gate.Release(); }
     }
@@ -81,6 +93,7 @@ public sealed class DiscoveryRunControl(
                 MaxDepth = previous.MaxDepth,
                 MaxPages = previous.MaxPages,
                 ScanAccessibility = previous.ScanAccessibility,
+                ScanScreenReader = previous.ScanScreenReader,
                 RenderJavaScript = previous.RenderJavaScript,
                 JavaScriptWaitSeconds = previous.JavaScriptWaitSeconds
             };
@@ -89,6 +102,7 @@ public sealed class DiscoveryRunControl(
             // SaveChanges deletes the old results and inserts the replacement in one transaction.
             await db.SaveChangesAsync();
             previews.DeleteRun(runId);
+            screenReaderArtifacts.DeleteRun(runId);
             await queue.EnqueueAsync(replacement.Id);
             return replacement.Id;
         }
@@ -144,9 +158,20 @@ public sealed class DiscoveryRunControl(
             await using var db = await dbFactory.CreateDbContextAsync(CancellationToken.None);
             var run = await db.DiscoveryRuns.SingleAsync(x => x.Id == runId, CancellationToken.None);
             run.Status = cancellation.IsCancellationRequested ? DiscoveryRunStatus.Cancelled : status;
+            run.CancellationRequested |= cancellation.IsCancellationRequested;
             run.CompletedAt = DateTimeOffset.UtcNow;
             run.Error = error ?? run.Error;
             run.CurrentActivity = null;
+            if (run.ScanScreenReader && status == DiscoveryRunStatus.Cancelled)
+            {
+                run.ScreenReaderStatus = ScreenReaderRunStatus.Cancelled;
+                await db.ScreenReaderJobs.Where(x => x.DiscoveryRunId == runId &&
+                        x.Status == ScreenReaderJobStatus.Pending)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(x => x.Status, ScreenReaderJobStatus.Cancelled)
+                        .SetProperty(x => x.CompletedAt, DateTimeOffset.UtcNow)
+                        .SetProperty(x => x.ErrorCode, "run-cancelled"), CancellationToken.None);
+            }
             await db.SaveChangesAsync(CancellationToken.None);
             finished.SetResult();
         }

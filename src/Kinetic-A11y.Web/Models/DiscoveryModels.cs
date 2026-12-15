@@ -3,6 +3,9 @@ namespace Kinetic;
 /// <summary>Describes the lifecycle state of a website discovery run.</summary>
 public enum DiscoveryRunStatus { Queued, Running, Completed, Failed, Cancelled }
 
+/// <summary>Describes the lifecycle state of virtual screen-reader testing for one run.</summary>
+public enum ScreenReaderRunStatus { Disabled, Pending, Running, Completed, Unavailable, Cancelled }
+
 /// <summary>Describes the result of checking a discovered PDF URL.</summary>
 public enum DiscoveredPdfStatus { Pending, Valid, Unverified, Invalid, Unavailable }
 
@@ -54,8 +57,20 @@ public sealed class DiscoveryRun
     /// <summary>Gets or sets a human-readable description of the work currently in progress.</summary>
     public string? CurrentActivity { get; set; }
 
+    /// <summary>Gets or sets whether cancellation was requested by a user or the host.</summary>
+    public bool CancellationRequested { get; set; }
+
     /// <summary>Gets or sets whether the run should perform accessibility scans.</summary>
     public bool ScanAccessibility { get; set; } = true;
+
+    /// <summary>Gets or sets whether this run should perform virtual screen-reader tests.</summary>
+    public bool ScanScreenReader { get; set; }
+
+    /// <summary>Gets or sets the virtual screen-reader phase status.</summary>
+    public ScreenReaderRunStatus ScreenReaderStatus { get; set; } = ScreenReaderRunStatus.Disabled;
+
+    /// <summary>Gets or sets the mean score of successfully scored screen-reader pages.</summary>
+    public double? AverageScreenReaderScore { get; set; }
 
     /// <summary>Gets or sets whether pages should be rendered in Chromium before analysis.</summary>
     public bool RenderJavaScript { get; set; }
@@ -77,6 +92,9 @@ public sealed class DiscoveryRun
 
     /// <summary>Gets or sets the accessibility results recorded for this run.</summary>
     public List<PageAccessibilityResult> AccessibilityResults { get; set; } = [];
+
+    /// <summary>Gets or sets the virtual screen-reader jobs created for this run.</summary>
+    public List<ScreenReaderJob> ScreenReaderJobs { get; set; } = [];
 }
 
 /// <summary>Stores the accessibility findings and score for one scanned page.</summary>

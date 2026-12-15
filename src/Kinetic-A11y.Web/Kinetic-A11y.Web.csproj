@@ -35,6 +35,14 @@
 
 
     <ItemGroup>
+        <Content Update="package.json;package-lock.json">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </Content>
+        <Content Include="screen-reader\**\*">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </Content>
         <PackageReference Include="Ardalis.Result"/>
         <PackageReference Include="Ardalis.SmartEnum"/>
         <PackageReference Include="Blazilla"/>
@@ -68,6 +76,11 @@
         <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
         <PackageReference Include="Microsoft.Playwright" />
     </ItemGroup>
+
+    <Target Name="InstallScreenReaderPublishDependencies" AfterTargets="Publish"
+            Condition="Exists('$(PublishDir)package.json') AND Exists('$(PublishDir)package-lock.json')">
+        <Exec Command="npm ci --omit=dev" WorkingDirectory="$(PublishDir)" />
+    </Target>
 
     <ItemGroup>
         <!-- Migration files are generated; suppress analyzer diagnostics there -->

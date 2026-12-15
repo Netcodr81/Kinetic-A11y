@@ -10,6 +10,7 @@ Kinetic-A11y is a .NET 10 Blazor Server app that discovers publicly linked PDF d
 - Check discovered PDF URLs with HTTP requests and report them as valid, unverified, or unavailable. The app does not intentionally download entire PDFs.
 - Persist crawl runs and results in SQLite; view progress and results in the web UI and export PDFs or accessibility results as CSV.
 - Optionally scan crawled pages with axe-core in headless Chromium using configurable WCAG version and conformance-level tags. The checked-in configuration selects WCAG 2.0/2.1/2.2 A/AA tags, additional AAA tags, and Section 508 checks, with separate Best Practices results.
+- Optionally run headless Guidepup Virtual Screen Reader checks on successfully scanned pages. These simulated checks have separate WCAG evidence and scoring; they are not real NVDA testing or a conformance claim.
 - Score SEO and broken links on crawled HTML pages, and show per-page category scores and an overall site score.
 
 Automated accessibility checks cover only a subset of accessibility issues. The 0–100 score is a prioritization heuristic, not a compliance determination.
@@ -32,6 +33,18 @@ dotnet run --project src/Kinetic-A11y.Web/Kinetic-A11y.Web.csproj
 Open the local URL printed by ASP.NET Core. The app creates `pdf-discovery.db` in its working directory unless the `ConnectionStrings:Discovery` setting points elsewhere.
 
 Run regression tests from the repository root with `dotnet test Kinetic-A11y.slnx`. The authentication-exclusion tests use simulated HTTP responses and temporary SQLite databases; they do not contact external websites or require Chromium.
+
+## Virtual screen-reader checks
+
+Select **Virtual screen-reader tests** on the home page to add a separate, optional Guidepup virtual screen-reader pass to successfully axe-scanned pages. The option requires accessibility scanning and `ScreenReader:Enabled=true`. Base configuration keeps it off; `appsettings.Development.json` enables the option for local development only. The Node worker starts a separate headless Chromium process after page discovery; it does not reuse the axe browser session. The published app includes the runner and installs its production Node dependencies during `dotnet publish`.
+
+The worker checks document title and accessible names for visible links and common controls. It also records a simulated spoken-phrase transcript. Other listed criteria are marked **ManualReview** because generic DOM reading does not verify reading order, focus behavior, visible focus, labels in context, or other user interactions. No host-specific critical-flow suites are configured in this release.
+
+Virtual screen-reader results remain separate from axe results. Each distinct failed criterion reduces its page score by five points, down to zero. Manual-review, skipped, and unavailable checks do not count as passes or failures. The overall page/site score includes the virtual screen-reader category only when enabled; it remains unavailable while any enabled category has no successful result. A score is a prioritization aid, not proof of WCAG conformance. Use real assistive technology and manual testing, including testing with screen-reader users, for conformance evaluation.
+
+Each result may include a transcript, screenshot, trace, or video. These files can contain sensitive site content and are stored outside `wwwroot` in `ScreenReader:ArtifactDirectory`. The JSON and CSV exports include criterion evidence and artifact links. Downloads are scoped to the run and known artifact types, but the app has no authentication; deploy only in a trusted environment. Delete or restart a run to remove its saved screen-reader artifacts.
+
+The worker requires Node.js and the exact configured `ScreenReader:ExpectedVirtualScreenReaderVersion` and `ScreenReader:ExpectedPlaywrightVersion`; mismatches produce an unavailable result. The Playwright Chromium browser must be installed for the identity running the app. See [IIS worker deployment](docs/deployment/iis-screen-reader-worker.md) for publishing, browser installation, artifact storage, and scale-out limitations.
 
 The root URL counts as a discovered page even if loading it fails. Root-page errors, including HTTP status codes, are shown on the run; a run with no successfully loaded HTML pages is marked Failed rather than Completed. Some sites (including Cloudflare-protected sites) reject direct crawler requests with HTTP 403. Try the optional JavaScript-rendered mode for sites that load in a browser, but browser rendering does not guarantee access through bot protection. If access remains blocked, ask the site administrator to allow the scanner.
 
@@ -70,6 +83,13 @@ Settings are in `src/Kinetic-A11y.Web/appsettings.json`:
 | `Accessibility` | `IssuePreviewDirectory` | Directory for preview PNG files, relative to the app content root unless absolute. |
 | `Accessibility` | `MaxIssuePreviewsPerPage` | Maximum preview images captured for a page (default 10). |
 | `Accessibility` | `AutoInstallBrowsers` / `Headless` | Automatically install Chromium when missing and run it without a visible window. |
+| `ScreenReader` | `Enabled` | Operator switch for the optional virtual screen-reader worker; base configuration defaults to `false`, while local Development configuration enables it. |
+| `ScreenReader` | `NodePath` / `RunnerPath` | Node executable and worker script path. |
+| `ScreenReader` | `BrowserPath` | Optional Playwright browser cache path. Set to `0` for a hermetic `node_modules` browser path. |
+| `ScreenReader` | `ArtifactDirectory` | Restricted artifact root, relative to the app content root unless absolute. Must remain outside `wwwroot`. |
+| `ScreenReader` | `ExpectedVirtualScreenReaderVersion` / `ExpectedPlaywrightVersion` | Required worker package versions. The runner reports an unavailable result if installed versions differ. |
+| `ScreenReader` | `MaxAttempts`, `ProcessTimeoutSeconds`, `LeaseSeconds` | Retry and process-lease bounds. Lease duration must exceed the process timeout. |
+| `ScreenReader` | `MaxArtifactBytes`, `MaxRunArtifactBytes` | Per-file and per-run artifact size limits. |
 
 Issue previews are captured for the highest-impact stored WCAG violations when their target can be located in the scanned page. PNG files are stored outside the web root; only their generated relative paths are stored in SQLite. Previews are removed when a run is deleted or replaced. Screenshots can contain sensitive page content, so keep the app and preview directory within a trusted environment.
 

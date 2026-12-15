@@ -40,7 +40,7 @@ public static class ServiceConfiguration
         services.AddSonner();
 
         services.AddScoped<LoadingService>();
-        
+
         services.AddCascadingAuthenticationState();
 
         return services;
@@ -76,13 +76,34 @@ public static class ServiceConfiguration
 
         services.Configure<CrawlerOptions>(configuration.GetSection("Crawler"));
         services.Configure<AccessibilityOptions>(configuration.GetSection("Accessibility"));
+        services.AddOptions<ScreenReaderOptions>()
+            .Bind(configuration.GetSection("ScreenReader"))
+            .Validate(x => !string.IsNullOrWhiteSpace(x.NodePath) &&
+                !string.IsNullOrWhiteSpace(x.RunnerPath) &&
+                !string.IsNullOrWhiteSpace(x.ArtifactDirectory) &&
+                !string.IsNullOrWhiteSpace(x.ExpectedVirtualScreenReaderVersion) &&
+                !string.IsNullOrWhiteSpace(x.ExpectedPlaywrightVersion) &&
+                x.MaxAttempts is >= 1 and <= 5 &&
+                x.ProcessTimeoutSeconds is >= 10 and <= 1800 &&
+                x.LeaseSeconds > x.ProcessTimeoutSeconds &&
+                x.MaxArtifactBytes > 0 &&
+                x.MaxRunArtifactBytes >= x.MaxArtifactBytes,
+                "Screen-reader worker settings are invalid or exceed supported limits.")
+            .ValidateOnStart();
         services.AddSingleton<AccessibilityScanner>();
         services.AddSingleton<IssuePreviewStore>();
+        services.AddSingleton<ScreenReaderArtifactStore>();
+        services.AddSingleton<ScreenReaderProcessRunner>();
+        services.AddSingleton<ScreenReaderResultMapper>();
+        services.AddSingleton<ScreenReaderWorker>();
         services.AddSingleton<DiscoveryQueue>();
         services.AddSingleton<DiscoveryRunControl>();
         services.AddScoped<WebsiteCrawler>();
+        services.AddScoped<ScreenReaderJobCoordinator>();
+        services.AddScoped<ScreenReaderRunWaiter>();
         services.AddScoped<PageQualityScanner>();
         services.AddHostedService<DiscoveryWorker>();
+        services.AddHostedService(provider => provider.GetRequiredService<ScreenReaderWorker>());
 
         return services;
     }
@@ -114,5 +135,6 @@ public static class ServiceConfiguration
         await db.EnsureJavaScriptSchemaAsync();
         await db.EnsureIssuePreviewSchemaAsync();
         await db.EnsureWcagLevelSchemaAsync();
+        await db.EnsureScreenReaderSchemaAsync();
     }
 }

@@ -16,6 +16,7 @@ public sealed class WebsiteCrawler(
     IOptions<CrawlerOptions> options,
     AccessibilityScanner accessibilityScanner,
     PageQualityScanner qualityScanner,
+    ScreenReaderJobCoordinator screenReaderJobs,
     ILogger<WebsiteCrawler> logger)
 {
     private readonly CrawlerOptions _options = options.Value;
@@ -127,6 +128,7 @@ public sealed class WebsiteCrawler(
                     {
                         var quality = qualityScanner.CreateResult(run.Id, documentUrl, document, scanAccessibility);
                         quality.Url = Normalize(url);
+                        quality.ScreenReaderEnabled = run.ScanScreenReader;
                         db.PageQualityResults.Add(quality);
                         await db.SaveChangesAsync(ct);
                         if (scanAccessibility)
@@ -264,6 +266,11 @@ public sealed class WebsiteCrawler(
         {
             throw new InvalidOperationException(
                 $"No HTML pages could be scanned. {run.Error ?? "Check the root URL and the server's access restrictions."}");
+        }
+
+        if (run.ScanScreenReader)
+        {
+            await screenReaderJobs.CreateJobsAsync(runId, ct);
         }
     }
 

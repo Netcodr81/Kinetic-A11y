@@ -37,6 +37,7 @@ public sealed class WebsiteCrawlerTests
             var crawler = new WebsiteCrawler(new TestHttpFactory(client), factory,
                 Options.Create(new CrawlerOptions { CheckSitemaps = false, DelayMilliseconds = 0 }),
                 accessibility, new PageQualityScanner(NullLogger<PageQualityScanner>.Instance),
+                new ScreenReaderJobCoordinator(factory),
                 NullLogger<WebsiteCrawler>.Instance);
 
             if (protectedRoot)

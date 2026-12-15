@@ -23,6 +23,12 @@ public sealed class PageQualityResult
     /// <summary>Gets or sets the accessibility score, or null if it is unavailable.</summary>
     public int? AccessibilityScore { get; set; }
 
+    /// <summary>Gets or sets whether virtual screen-reader testing was enabled for this page.</summary>
+    public bool ScreenReaderEnabled { get; set; }
+
+    /// <summary>Gets or sets the virtual screen-reader score, or null when unavailable.</summary>
+    public int? ScreenReaderScore { get; set; }
+
     /// <summary>Gets or sets the best-practices score, or null if it is unavailable.</summary>
     public int? BestPracticesScore { get; set; }
 
@@ -40,7 +46,7 @@ public sealed class PageQualityResult
 
     /// <summary>Gets the mean of enabled category scores when all required scores are available.</summary>
     /// <remarks>
-    /// Accessibility participates only when enabled. SEO and broken-link scores are always required;
+    /// Accessibility categories participate only when enabled. SEO and broken-link scores are always required;
     /// a missing score makes the overall page score unavailable rather than treating that check as a pass.
     /// Best Practices is reported separately and is not included in this average.
     /// </remarks>
@@ -50,14 +56,27 @@ public sealed class PageQualityResult
         get
         {
             if (BrokenLinksScore is null || SeoScore is null ||
-                AccessibilityEnabled && AccessibilityScore is null)
+                AccessibilityEnabled && AccessibilityScore is null ||
+                ScreenReaderEnabled && ScreenReaderScore is null)
             {
                 return null;
             }
 
-            return AccessibilityEnabled
-                ? (AccessibilityScore!.Value + BrokenLinksScore.Value + SeoScore.Value) / 3d
-                : (BrokenLinksScore.Value + SeoScore.Value) / 2d;
+            var total = BrokenLinksScore.Value + SeoScore.Value;
+            var categories = 2;
+            if (AccessibilityEnabled)
+            {
+                total += AccessibilityScore!.Value;
+                categories++;
+            }
+
+            if (ScreenReaderEnabled)
+            {
+                total += ScreenReaderScore!.Value;
+                categories++;
+            }
+
+            return total / (double)categories;
         }
     }
 }
@@ -83,6 +102,9 @@ public sealed class SiteQualitySummary(IEnumerable<PageQualityResult> results)
     /// <summary>Gets the arithmetic mean of available accessibility scores.</summary>
     public double? Accessibility => Average(_pages.Select(x => x.AccessibilityScore));
 
+    /// <summary>Gets the arithmetic mean of available virtual screen-reader scores.</summary>
+    public double? ScreenReader => Average(_pages.Select(x => x.ScreenReaderScore));
+
     /// <summary>Gets the arithmetic mean of available best-practices scores.</summary>
     public double? BestPractices => Average(_pages.Select(x => x.BestPracticesScore));
 
@@ -106,15 +128,29 @@ public sealed class SiteQualitySummary(IEnumerable<PageQualityResult> results)
         get
         {
             var includesAccessibility = _pages.Any(x => x.AccessibilityEnabled);
+            var includesScreenReader = _pages.Any(x => x.ScreenReaderEnabled);
             if (Pages == 0 || BrokenLinks is null || Seo is null ||
-                includesAccessibility && Accessibility is null)
+                includesAccessibility && Accessibility is null ||
+                includesScreenReader && ScreenReader is null)
             {
                 return null;
             }
 
-            return includesAccessibility
-                ? (Accessibility!.Value + BrokenLinks.Value + Seo.Value) / 3d
-                : (BrokenLinks.Value + Seo.Value) / 2d;
+            var total = BrokenLinks.Value + Seo.Value;
+            var categories = 2;
+            if (includesAccessibility)
+            {
+                total += Accessibility!.Value;
+                categories++;
+            }
+
+            if (includesScreenReader)
+            {
+                total += ScreenReader!.Value;
+                categories++;
+            }
+
+            return total / categories;
         }
     }
 

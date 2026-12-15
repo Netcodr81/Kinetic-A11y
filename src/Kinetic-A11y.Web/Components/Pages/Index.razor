@@ -5,6 +5,8 @@
 @inject IDbContextFactory<DiscoveryDbContext> DbFactory
 @inject DiscoveryQueue Queue
 @inject NavigationManager Navigation
+@inject Microsoft.Extensions.Options.IOptions<AccessibilityOptions> AccessibilityOptions
+@inject Microsoft.Extensions.Options.IOptions<ScreenReaderOptions> ScreenReaderOptions
 
 <PageTitle>Kinetic - a11y Website Discovery</PageTitle>
 <div class="p-8">
@@ -31,6 +33,26 @@
                 InputClass="bg-white data-[state=checked]:bg-ocio-blue-500"
                 Label="Scan accessibility and Best Practices (axe-core, WCAG A/AA/AAA)"
                 @bind-Checked="scanAccessibility"/>
+        </div>
+
+        <div class="form-group">
+            <label class="flex items-start gap-2" for="scanScreenReader">
+                <input id="scanScreenReader" type="checkbox" class="mt-1"
+                       @bind="scanScreenReader"
+                       disabled="@(!scanAccessibility || !AccessibilityOptions.Value.Enabled || !ScreenReaderOptions.Value.Enabled)"/>
+                <span>
+                    <span class="font-medium">Virtual screen-reader tests</span>
+                    <span class="block text-sm text-slate-700">Optional simulated, headless Guidepup checks. These do not use NVDA and do not certify WCAG conformance.</span>
+                    @if (!ScreenReaderOptions.Value.Enabled)
+                    {
+                        <span class="block text-sm text-slate-700">This feature is disabled by the application operator.</span>
+                    }
+                    else if (!scanAccessibility || !AccessibilityOptions.Value.Enabled)
+                    {
+                        <span class="block text-sm text-slate-700">Enable axe accessibility scanning to use this option.</span>
+                    }
+                </span>
+            </label>
         </div>
 
         <div class="form-group">
@@ -92,6 +114,18 @@
                     }
                 </CellTemplate>
             </BbDataTableColumn>
+            <BbDataTableColumn TData="DiscoveryRun" TValue="Guid" Property="@(t => t.Id)" Header="Virtual SR" Sortable="true">
+                <CellTemplate Context="run">
+                    @if (!run.ScanScreenReader)
+                    {
+                        <span>Off</span>
+                    }
+                    else
+                    {
+                        <span>@run.ScreenReaderStatus: @FormatScore(run.AverageScreenReaderScore)</span>
+                    }
+                </CellTemplate>
+            </BbDataTableColumn>
             <BbDataTableColumn TData="DiscoveryRun" TValue="Guid" Property="@(t => t.Id)" Header="Site Score" Sortable="true">
                 <CellTemplate Context="run">
                     @(qualitySummaries.TryGetValue(run.Id, out var summary) ? summary.Overall?.ToString("0.#") ?? "N/A" : "N/A")
@@ -121,12 +155,14 @@
     private int maxDepth = 10;
     private int maxPages = 2000;
     private bool scanAccessibility = true;
+    private bool scanScreenReader;
     private bool renderJavaScript = true;
     private int javaScriptWaitSeconds = 2;
     private bool starting;
     private string? error;
     private List<DiscoveryRun> runs = [];
     private Dictionary<Guid, SiteQualitySummary> qualitySummaries = [];
+    private static string FormatScore(double? score) => score?.ToString("0.#") ?? "N/A";
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -149,6 +185,10 @@
         {
             if (!Uri.TryCreate(rootUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
                 throw new InvalidOperationException("Enter a valid absolute HTTP or HTTPS URL.");
+            if (scanScreenReader && (!scanAccessibility || !AccessibilityOptions.Value.Enabled || !ScreenReaderOptions.Value.Enabled))
+                throw new InvalidOperationException("Virtual screen-reader tests require enabled axe accessibility and worker configuration.");
+            if (scanScreenReader && (!string.IsNullOrEmpty(uri.UserInfo)))
+                throw new InvalidOperationException("Virtual screen-reader tests do not support credential-bearing URLs.");
             if (maxPages is < 1 or > 100000 || maxDepth is < 0 or > 20)
                 throw new InvalidOperationException("Crawl limits are outside the permitted range.");
             if (renderJavaScript && javaScriptWaitSeconds is < 0 or > 60)
@@ -157,7 +197,9 @@
             var run = new DiscoveryRun
             {
                 RootUrl = uri.AbsoluteUri, MaxDepth = maxDepth, MaxPages = maxPages,
-                ScanAccessibility = scanAccessibility, RenderJavaScript = renderJavaScript,
+                ScanAccessibility = scanAccessibility, ScanScreenReader = scanScreenReader,
+                ScreenReaderStatus = scanScreenReader ? ScreenReaderRunStatus.Pending : ScreenReaderRunStatus.Disabled,
+                RenderJavaScript = renderJavaScript,
                 JavaScriptWaitSeconds = renderJavaScript ? javaScriptWaitSeconds : 2
             };
             db.DiscoveryRuns.Add(run);
